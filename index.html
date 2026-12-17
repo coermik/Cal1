@@ -38,6 +38,8 @@ li span{flex:1;overflow-wrap:anywhere}
 li.done span{text-decoration:line-through;color:var(--sub)}
 li button{border:0;color:var(--sub);padding:4px 8px}
 p{color:var(--sub);text-align:center}
+#newcat{flex:1;min-width:0}
+#chips{display:flex;flex-wrap:wrap;gap:6px}
 </style>
 </head>
 <body>
@@ -51,6 +53,10 @@ p{color:var(--sub);text-align:center}
 <select id="cat" aria-label="카테고리"></select>
 <button class="add" id="add" disabled>추가</button>
 </form>
+<details><summary>카테고리 추가·삭제</summary>
+<form id="catform"><input id="newcat" placeholder="새 카테고리 이름" maxlength="12" required aria-label="새 카테고리 이름"><input id="newcolor" type="color" value="#8b5cf6" aria-label="색"><button>만들기</button></form>
+<p id="chips"></p>
+</details>
 <ul id="list"></ul>
 <p id="msg"></p>
 <p><button id="exp">백업 저장</button> <button id="imp">백업 불러오기</button><input id="file" type="file" accept=".json" hidden></p>
@@ -60,7 +66,18 @@ const $=id=>document.getElementById(id);
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let sel=new Date(),items=[],ready=false;
 const cats={업무:'#3b7ddd',개인:'#d9548a',건강:'#2e9e5b',공부:'#c98a12'};
-$('cat').append(...Object.keys(cats).map(k=>new Option(k,k,k==='개인',k==='개인')));
+const base=Object.keys(cats);
+const own=()=>Object.fromEntries(Object.entries(cats).filter(([k])=>!base.includes(k)));
+try{Object.assign(cats,JSON.parse(localStorage.getItem('cats'))||{})}catch(e){}
+function drawCats(pick='개인'){
+  $('cat').replaceChildren(...Object.keys(cats).map(k=>new Option(k,k,k==='개인',k===pick)));
+  $('chips').replaceChildren(...Object.entries(own()).map(([k,c])=>{const b=document.createElement('button');b.type='button';b.textContent=k+' ✕';b.style.borderColor=c;b.onclick=()=>{delete cats[k];keepCats();drawCats();render()};return b}));
+}
+function keepCats(){try{localStorage.setItem('cats',JSON.stringify(own()))}catch(e){$('alert').textContent='저장하지 못했어요.';$('alert').hidden=false}}
+drawCats();
+$('catform').onsubmit=e=>{e.preventDefault();const n=$('newcat').value.trim();if(!n)return;
+  if(!Object.hasOwn(cats,n)){cats[n]=$('newcolor').value;keepCats()}
+  drawCats(n);$('newcat').value='';if(ready)render()};
 const color=x=>cats[x.cat]||cats.개인;
 function render(){
   $('head').textContent=sel.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
@@ -103,9 +120,9 @@ function save(x){items=items.filter(y=>y.id!==x.id).concat(x);persist();render()
 function remove(id){items=items.filter(y=>y.id!==id);persist();render()}
 $('form').onsubmit=e=>{e.preventDefault();const title=$('title').value.trim();if(!title)return;
   save({id:'t'+Date.now(),title,time:$('time').value,cat:$('cat').value,date:key(sel),done:false});e.target.reset()};
-$('exp').onclick=()=>download('하루표_백업.json',JSON.stringify(items),'application/json');
+$('exp').onclick=()=>download('하루표_백업.json',JSON.stringify({items,cats:own()}),'application/json');
 $('imp').onclick=()=>$('file').click();
-$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;const m=new Map(items.concat(d).map(x=>[x.id,x]));items=[...m.values()];persist();render()}catch(err){$('alert').textContent='백업 파일을 읽지 못했어요.';$('alert').hidden=false}e.target.value=''};
+$('file').onchange=async e=>{try{const f=JSON.parse(await e.target.files[0].text()),d=Array.isArray(f)?f:f.items;if(!Array.isArray(d))throw 0;const m=new Map(items.concat(d).map(x=>[x.id,x]));items=[...m.values()];Object.assign(cats,f.cats||{});keepCats();drawCats();persist();render()}catch(err){$('alert').textContent='백업 파일을 읽지 못했어요.';$('alert').hidden=false}e.target.value=''};
 const move=n=>{sel=new Date(sel.getFullYear(),sel.getMonth()+n,1);render()};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{sel=new Date();render()};
 try{items=JSON.parse(localStorage.getItem('plan'))||[]}catch(e){}

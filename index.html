@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>나의 하루표</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f6f5b">
+<style>
+:root{color-scheme:light;--bg:#eef2f0;--card:#fff;--ink:#17302a;--sub:#5d716b;--line:#cfdad6;--acc:#1f6f5b;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101a18;--card:#192724;--ink:#e6efec;--sub:#9bb0aa;--line:#2e423d;--acc:#6fd0b4;--on:#0d1f1a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101a18;--card:#192724;--ink:#e6efec;--sub:#9bb0aa;--line:#2e423d;--acc:#6fd0b4;--on:#0d1f1a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Apple SD Gothic Neo",sans-serif}
+main{max-width:520px;margin:auto;padding:20px 16px}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px}
+button{cursor:pointer}
+header,.week,form,li{display:flex;gap:6px;align-items:center}
+h1{font-size:1.5rem;margin:0;flex:1}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:14px 0;text-align:center}
+.week button{padding:4px 0;min-height:46px;line-height:1.2;font-size:.85rem}
+.week .on{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.dots{display:flex;justify-content:center;gap:2px;height:6px}
+.dots i{width:6px;height:6px;border-radius:50%}
+select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px}
+#alert{background:var(--acc);color:var(--on);border-radius:10px;padding:10px}
+form{flex-wrap:wrap}
+#title{flex:1 1 100%}
+#time{flex:1}
+.add{background:var(--acc);color:var(--on);border-color:var(--acc);padding-inline:24px}
+ul{list-style:none;padding:0}
+li{background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px}
+li input{width:20px;height:20px;accent-color:var(--acc)}
+li time{color:var(--acc);font-weight:700;min-width:3.2em}
+li span{flex:1;overflow-wrap:anywhere}
+li.done span{text-decoration:line-through;color:var(--sub)}
+li button{border:0;color:var(--sub);padding:4px 8px}
+p{color:var(--sub);text-align:center}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="head"></h1><button id="prev" aria-label="이전 달">‹</button><button id="today">오늘</button><button id="next" aria-label="다음 달">›</button></header>
+<div class="week" id="week"></div>
+<p id="alert" role="alert" hidden></p>
+<form id="form">
+<input id="title" placeholder="할 일을 입력하세요" required maxlength="200" aria-label="할 일">
+<input id="time" type="time" aria-label="시간">
+<select id="cat" aria-label="카테고리"></select>
+<button class="add" id="add" disabled>추가</button>
+</form>
+<ul id="list"></ul>
+<p id="msg"></p>
+<p><button id="exp">백업 저장</button> <button id="imp">백업 불러오기</button><input id="file" type="file" accept=".json" hidden></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let sel=new Date(),items=[],ready=false;
+const cats={업무:'#3b7ddd',개인:'#d9548a',건강:'#2e9e5b',공부:'#c98a12'};
+$('cat').append(...Object.keys(cats).map(k=>new Option(k,k,k==='개인',k==='개인')));
+const color=x=>cats[x.cat]||cats.개인;
+function render(){
+  $('head').textContent=sel.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
+  const y=sel.getFullYear(),m=sel.getMonth();
+  const names=[...'일월화수목금토'].map(t=>Object.assign(document.createElement('div'),{textContent:t}));
+  const blanks=[...Array(new Date(y,m,1).getDay())].map(()=>document.createElement('div'));
+  $('week').replaceChildren(...names,...blanks,...[...Array(new Date(y,m+1,0).getDate())].map((_,i)=>{
+    const d=new Date(y,m,i+1),b=document.createElement('button'),dots=document.createElement('div');
+    dots.className='dots';
+    dots.append(...[...new Set(items.filter(x=>x.date===key(d)&&!x.done).map(color))].map(c=>{const e=document.createElement('i');e.style.background=c;return e}));
+    b.append(String(i+1),dots);
+    if(key(d)===key(sel))b.className='on';
+    b.onclick=()=>{sel=d;render()};return b;
+  }));
+  const day=items.filter(x=>x.date===key(sel)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  $('list').replaceChildren(...day.map(x=>{
+    const li=document.createElement('li'),c=document.createElement('input'),t=document.createElement('time'),s=document.createElement('span'),r=document.createElement('button');
+    c.type='checkbox';c.checked=x.done;c.setAttribute('aria-label','완료');
+    c.onchange=()=>save({...x,done:c.checked});
+    t.textContent=x.time||'종일';s.textContent=x.title;
+    li.style.borderLeft='6px solid '+color(x);s.title=x.cat||'개인';
+    const a=document.createElement('button');a.textContent='🔔';a.setAttribute('aria-label','휴대폰 알림 파일 저장');a.onclick=()=>ics(x);r.textContent='삭제';r.onclick=()=>remove(x.id);
+    if(x.done)li.className='done';li.append(c,t,s,a,r);return li;
+  }));
+  if(ready)$('msg').textContent=day.length?'':'아직 일정이 없어요. 위에서 첫 일정을 추가해 보세요.';
+}
+function ics(x){
+  const day=x.date.replace(/-/g,''),esc=v=>v.replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,' ');
+  const start=x.time?'DTSTART:'+day+'T'+x.time.replace(':','')+'00':'DTSTART;VALUE=DATE:'+day;
+  const data=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//haru//KO','BEGIN:VEVENT','UID:'+x.id+'@haru','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),start,'SUMMARY:'+esc(x.title),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(x.title),'TRIGGER:'+(x.time?'-PT10M':'PT9H'),'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  download('일정.ics',data,'text/calendar');
+}
+function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+const rung=new Set();
+setInterval(()=>{const n=new Date(),now=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+  items.filter(x=>!x.done&&x.date===key(n)&&x.time===now&&!rung.has(x.id)).forEach(x=>{rung.add(x.id);$('alert').textContent='⏰ '+now+' '+x.title;$('alert').hidden=false})},10000);
+$('alert').onclick=()=>$('alert').hidden=true;
+const persist=()=>{try{localStorage.setItem('plan',JSON.stringify(items))}catch(e){$('alert').textContent='저장하지 못했어요. 비공개 모드인지 확인해 주세요.';$('alert').hidden=false}};
+function save(x){items=items.filter(y=>y.id!==x.id).concat(x);persist();render()}
+function remove(id){items=items.filter(y=>y.id!==id);persist();render()}
+$('form').onsubmit=e=>{e.preventDefault();const title=$('title').value.trim();if(!title)return;
+  save({id:'t'+Date.now(),title,time:$('time').value,cat:$('cat').value,date:key(sel),done:false});e.target.reset()};
+$('exp').onclick=()=>download('하루표_백업.json',JSON.stringify(items),'application/json');
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d))throw 0;const m=new Map(items.concat(d).map(x=>[x.id,x]));items=[...m.values()];persist();render()}catch(err){$('alert').textContent='백업 파일을 읽지 못했어요.';$('alert').hidden=false}e.target.value=''};
+const move=n=>{sel=new Date(sel.getFullYear(),sel.getMonth()+n,1);render()};
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{sel=new Date();render()};
+try{items=JSON.parse(localStorage.getItem('plan'))||[]}catch(e){}
+ready=true;$('add').disabled=false;render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
